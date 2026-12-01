@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"cwatch/internal/launchagent"
@@ -60,6 +61,8 @@ type Env struct {
 	LaunchAgentsDir string
 	// MenubarSupported tells whether this build can show the menu bar.
 	MenubarSupported bool
+	// Exec replaces the process with a program, as syscall.Exec does.
+	Exec func(argv0 string, argv []string, envv []string) error
 }
 
 // DefaultEnv returns an Env for the real system.
@@ -75,6 +78,7 @@ func DefaultEnv() *Env {
 		Usage:      transcript.NewUsageTracker(),
 		Commits:    summary.GitCommits,
 		Launchctl:  launchagent.System{},
+		Exec:       syscall.Exec,
 	}
 }
 

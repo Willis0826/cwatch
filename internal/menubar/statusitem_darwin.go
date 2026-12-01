@@ -18,6 +18,7 @@ static const CGFloat menuWidth = 360;
 static const CGFloat pad = 12;
 static const CGFloat cardHeight = 52;
 static const CGFloat cardGap = 6;
+static const CGFloat jobHeight = 32;
 static const int maxVisibleCards = 7;
 static const CGFloat headerTop = 12;
 
@@ -422,6 +423,20 @@ static NSView *filledView(NSRect frame, NSColor *color, CGFloat radius) {
 		y += t.frame.size.height + 8;
 	}
 
+	// The pending scheduled jobs, the next job first. A row shows no prompt.
+	NSArray *jobs = d[@"scheduled"];
+	if (jobs.count > 0) {
+		NSTextField *h = textLabel(@"SCHEDULED", 10.5, NSFontWeightSemibold, colFaint());
+		h.frame = NSMakeRect(pad, y + 2, inner, h.frame.size.height);
+		[root addSubview:h];
+		y += h.frame.size.height + 8;
+		for (NSDictionary *j in jobs) {
+			[root addSubview:[self jobRow:j frame:NSMakeRect(pad, y, inner, jobHeight)]];
+			y += jobHeight + cardGap;
+		}
+		y += 4;
+	}
+
 	// The footer.
 	[root addSubview:filledView(NSMakeRect(0, y, menuWidth, 1), colLine(), 0)];
 	y += 1;
@@ -502,6 +517,31 @@ static NSView *filledView(NSRect frame, NSColor *color, CGFloat radius) {
 	act.frame = NSMakeRect(x, 28, f.size.width - x - 12, act.frame.size.height);
 	[c addSubview:act];
 	return c;
+}
+
+- (NSView *)jobRow:(NSDictionary *)j frame:(NSRect)f {
+	NSView *r = filledView(f, colCard(), 8);
+	r.toolTip = j[@"tooltip"];
+	r.accessibilityLabel = [NSString stringWithFormat:@"scheduled: %@, %@, %@", j[@"project"], j[@"when"], j[@"in"]];
+	[r addSubview:filledView(NSMakeRect(0, 0, 4, f.size.height), colMint(), 0)];
+
+	CGFloat right = f.size.width - 12;
+	NSTextField *inLabel = textLabel(j[@"in"], 11, NSFontWeightMedium, colMint());
+	inLabel.font = [NSFont monospacedDigitSystemFontOfSize:11 weight:NSFontWeightMedium];
+	[inLabel sizeToFit];
+	inLabel.frame = NSMakeRect(right - inLabel.frame.size.width, (f.size.height - inLabel.frame.size.height) / 2, inLabel.frame.size.width, inLabel.frame.size.height);
+	[r addSubview:inLabel];
+	right = NSMinX(inLabel.frame) - 8;
+
+	NSTextField *when = textLabel(j[@"when"], 11.5, NSFontWeightRegular, colFaint());
+	when.frame = NSMakeRect(right - when.frame.size.width, (f.size.height - when.frame.size.height) / 2, when.frame.size.width, when.frame.size.height);
+	[r addSubview:when];
+	right = NSMinX(when.frame) - 8;
+
+	NSTextField *proj = textLabel([@"⏰  " stringByAppendingString:j[@"project"]], 12.5, NSFontWeightMedium, colText());
+	proj.frame = NSMakeRect(14, (f.size.height - proj.frame.size.height) / 2, MAX(0, MIN(proj.frame.size.width, right - 14)), proj.frame.size.height);
+	[r addSubview:proj];
+	return r;
 }
 
 - (NSButton *)textButton:(NSString *)title color:(NSColor *)color action:(SEL)action {

@@ -149,6 +149,27 @@ cwatch summary this-week
 
 Claude Code keeps transcripts for 30 days by default. cwatch cannot summarise older work.
 
+## Scheduled sessions
+
+cwatch can start a Claude Code session at a set time. A Claude session can also schedule a follow-up session itself, because the command is a normal shell command.
+
+```sh
+cwatch schedule add --at "2026-12-03 09:00" --dir ~/work/app --prompt-file check.md
+cwatch schedule add --at +2h --prompt "Check the deploy and report the result."
+cwatch schedule list
+cwatch schedule remove <job-id>
+```
+
+- `--at` takes a time from now (`+90m`, `+2h`), a local time (`2026-12-03 09:00`), or an RFC 3339 time.
+- `--dir` is the working directory of the session. The default is the current directory.
+- `--resume SESSION` continues an existing Claude Code session. Without it, the job starts a new session. A new session with a complete prompt is usually more reliable.
+- The menu bar agent starts the due jobs. It checks every 30 seconds. It opens a new iTerm2 window and runs `claude` in a login shell of your user, so the session gets your normal PATH and environment.
+- If the Mac sleeps at the start time, the job starts when the Mac wakes. Each job starts once.
+- `cwatch schedule list --all` also shows the started and failed jobs.
+- The menu bar panel shows the next 5 pending jobs under **Scheduled**: the project, the start time, and the time until the start. It shows no prompt text. Point to a row to see the directory and the job ID.
+
+CAUTION: Make sure that the menu bar agent runs (`cwatch doctor`). Without it, no job starts.
+
 ## Upgrade
 
 To install the latest release, run:

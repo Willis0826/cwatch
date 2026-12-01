@@ -40,6 +40,11 @@ Usage:
                                    or this week until now with "claude -p"
   cwatch upgrade [--check] [--force]
                                    Install the latest release in place of this binary
+  cwatch schedule add --at TIME (--prompt TEXT | --prompt-file FILE) [--dir DIR] [--resume SESSION]
+                                   Start a Claude Code session at TIME (+2h, 2026-12-03 09:00,
+                                   or RFC 3339). The menu bar agent starts it in a new iTerm2 window.
+  cwatch schedule list [--all]     List the pending jobs (--all: also started and failed jobs)
+  cwatch schedule remove <job-id>  Remove a job
   cwatch menubar                   Show the sessions in the macOS menu bar
   cwatch setup [--dry-run] [--no-menubar]
                                    Install the cwatch hooks and the menu bar agent
@@ -121,6 +126,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	var c common
 	fs := newFlags(cmd, stderr, &c)
 	var jsonOut, all, dryRun, refresh, check, force, noMenubar bool
+	var sched app.ScheduleAddOptions
 	switch cmd {
 	case "list":
 		fs.BoolVar(&jsonOut, "json", false, "JSON output")
@@ -132,6 +138,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "upgrade":
 		fs.BoolVar(&check, "check", false, "only compare the versions")
 		fs.BoolVar(&force, "force", false, "replace a development build or the same version")
+	case "schedule":
+		fs.StringVar(&sched.At, "at", "", "start time")
+		fs.StringVar(&sched.Dir, "dir", "", "working directory (default: the current directory)")
+		fs.StringVar(&sched.Prompt, "prompt", "", "prompt text")
+		fs.StringVar(&sched.PromptFile, "prompt-file", "", "file that holds the prompt")
+		fs.StringVar(&sched.Resume, "resume", "", "Claude Code session to resume")
+		fs.BoolVar(&all, "all", false, "include started and failed jobs")
 	case "setup":
 		fs.BoolVar(&dryRun, "dry-run", false, "show the changes only")
 		fs.BoolVar(&noMenubar, "no-menubar", false, "do not install the menu bar agent")
@@ -226,6 +239,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		defer stop()
 		return env.Upgrade(ctx, app.UpgradeOptions{Current: version, Check: check, Force: force})
 
+	case "schedule":
+		return scheduleCommand(env, fs.Args(), sched, all)
+
 	case "menubar":
 		if fs.NArg() > 0 {
 			fmt.Fprintf(stderr, "cwatch: unexpected argument %q\n", fs.Arg(0))
@@ -242,6 +258,29 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "doctor":
 		return env.Doctor(ctx)
 	}
+	return app.ExitUsage
+}
+
+func scheduleCommand(env *app.Env, args []string, o app.ScheduleAddOptions, all bool) int {
+	if len(args) == 0 {
+		fmt.Fprintln(env.Stderr, "cwatch: schedule needs a subcommand: add, list, or remove")
+		return app.ExitUsage
+	}
+	switch {
+	case args[0] == "add" && len(args) == 1:
+		if o.At == "" {
+			fmt.Fprintln(env.Stderr, "cwatch: schedule add needs --at")
+			return app.ExitUsage
+		}
+		return env.ScheduleAdd(o)
+	case args[0] == "list" && len(args) == 1:
+		return env.ScheduleList(all)
+	case args[0] == "remove" && len(args) == 2:
+		return env.ScheduleRemove(args[1])
+	case args[0] == "exec" && len(args) == 2:
+		return env.ScheduleExec(args[1])
+	}
+	fmt.Fprintf(env.Stderr, "cwatch: unknown schedule command %q (see \"cwatch help\")\n", strings.Join(args, " "))
 	return app.ExitUsage
 }
 

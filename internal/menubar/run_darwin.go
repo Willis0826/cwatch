@@ -87,6 +87,21 @@ func (m *menu) start() {
 		}
 	}()
 	go m.loop()
+	go m.scheduleLoop()
+}
+
+// scheduleLoop starts the due scheduled jobs at each interval.
+func (m *menu) scheduleLoop() {
+	t := time.NewTicker(app.ScheduleInterval)
+	defer t.Stop()
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		if err := m.env.RunDueSchedules(ctx, terminal.OSAScript{}); err != nil {
+			m.showError(err)
+		}
+		cancel()
+		<-t.C
+	}
 }
 
 // loop reads the state at each interval, and each time the menu opens.
@@ -108,6 +123,9 @@ func (m *menu) refresh() {
 	defer cancel()
 	snap := m.env.Load(ctx, app.LoadOptions{NoTokens: true})
 	v := Build(snap, time.Now())
+	if jobs, err := m.env.Schedules(); err == nil {
+		v.Scheduled = BuildScheduled(jobs, time.Now())
+	}
 
 	m.mu.Lock()
 	alerts := m.alerts.Update(snap.Instances)
