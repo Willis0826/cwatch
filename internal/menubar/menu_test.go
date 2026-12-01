@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"cwatch/internal/app"
+	"cwatch/internal/schedule"
 	"cwatch/internal/state"
 )
 
@@ -85,5 +86,24 @@ func TestBuildMore(t *testing.T) {
 	v := Build(snap, now)
 	if len(v.Rows) != MaxRows || v.More != 3 {
 		t.Fatalf("rows %d, more %d", len(v.Rows), v.More)
+	}
+}
+
+func TestBuildScheduled(t *testing.T) {
+	jobs := []schedule.Job{
+		{ID: "done", State: schedule.Started, At: now.Add(-time.Hour), Dir: "/w/api", Prompt: "secret"},
+		{ID: "soon", State: schedule.Pending, At: now.Add(90 * time.Minute), Dir: "/w/api", Prompt: "secret prompt"},
+		{ID: "later", State: schedule.Pending, At: now.Add(50 * time.Hour), Dir: "/w/docs", Prompt: "secret prompt"},
+	}
+	rows := BuildScheduled(jobs, now)
+	want := []ScheduledRow{
+		{ID: "soon", Project: "api", When: "13:30", In: "in 1h", Tooltip: "/w/api · job soon"},
+		{ID: "later", Project: "docs", When: "Sun 15 Nov 14:00", In: "in 2d", Tooltip: "/w/docs · job later"},
+	}
+	if fmt.Sprint(rows) != fmt.Sprint(want) {
+		t.Fatalf("rows %+v", rows)
+	}
+	if b, _ := json.Marshal(rows); strings.Contains(string(b), "secret") {
+		t.Fatalf("rows show the prompt: %s", b)
 	}
 }

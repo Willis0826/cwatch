@@ -142,6 +142,10 @@ Uninstall removes only the handlers that cwatch owns. It removes a matcher group
 | `cwatch focus <id>` | Focus the iTerm2 pane of an instance. A unique prefix of the ID is sufficient. |
 | `cwatch summary yesterday\|week\|this-week [--refresh]` | Print a bullet list of your work of yesterday, last week, or this week until now. See [Summary](#summary). |
 | `cwatch upgrade [--check] [--force]` | Install the latest release in place of the running binary. See [Upgrade](#upgrade). |
+| `cwatch schedule add --at TIME (--prompt TEXT \| --prompt-file FILE) [--dir DIR] [--resume SESSION]` | Store a job that starts a Claude Code session at `TIME`. See [Schedule](#schedule). |
+| `cwatch schedule list [--all]` | Print the pending jobs. `--all` also prints the started and failed jobs. |
+| `cwatch schedule remove <id>` | Remove a job. A unique prefix of the ID is sufficient. |
+| `cwatch schedule exec <id>` | Internal. The iTerm2 window of a due job runs it. It replaces itself with `claude` in a login shell. |
 | `cwatch menubar` | Show the sessions in the macOS menu bar. The LaunchAgent runs this command. See [The menu bar](#the-menu-bar). |
 | `cwatch setup [--dry-run] [--no-menubar]` | Install the hooks and the menu bar agent. |
 | `cwatch uninstall [--dry-run]` | Remove the hooks and the menu bar agent. Keep the history. |
@@ -272,6 +276,21 @@ The binary still links no HTTP or TLS client. `curl` makes the requests. `TestNo
 
 CAUTION: The hash check finds a damaged download. It does not prove who made the release, because `SHA256SUMS` comes from the same release. The binaries are not signed. The manual install has the same limit.
 
+## Schedule
+
+`cwatch schedule add` writes a job to `~/.cwatch/schedules.json`. Each change holds an exclusive `flock` on `~/.cwatch/schedules.lock`, then writes a temporary file and renames it. Thus the CLI and the menu bar agent can both change the file.
+
+The menu bar agent checks the jobs at start and every 30 seconds:
+
+1. It marks each pending job whose time has come as `started`, under the lock. Thus a job never starts twice, also when the agent restarts.
+2. It opens a new iTerm2 window with AppleScript. It does not activate iTerm2. The window runs `cwatch --state-dir DIR schedule exec <id>`. The window command holds no prompt text, so iTerm2 never parses the prompt.
+3. `schedule exec` replaces itself with `$SHELL -l -i -c 'cd -- "$1" && shift && exec claude "$@"'`. The prompt goes to `claude` as one argument.
+4. If the window does not open, the agent marks the job as `failed` with the error and shows the error in the panel.
+
+The hooks then track the new session like any other session.
+
+At each refresh, the menu bar also reads the job file and shows the next 5 pending jobs in the panel. A row shows the base name of the directory, the start time, and the time until the start. It shows no prompt text, for the same reason as the session cards.
+
 ## Storage and privacy
 
 - The state directory is `~/.cwatch/` (mode 0700). The database is `~/.cwatch/cwatch.db` (mode 0600).
@@ -283,6 +302,7 @@ CAUTION: The hash check finds a damaged download. It does not prove who made the
 - Retention: `list` and the dashboard delete events older than 14 days, keep at most 50,000 events, and delete ended instances older than 30 days. The hook never deletes data.
 - `cwatch summary` sends a digest to Claude through `claude -p`. The digest has your prompts (at most 300 characters each), the AI titles, the last Claude reply of each session (at most 600 characters), the paths of the edited files, and the commit subjects. The other commands make no model calls.
 - `cwatch upgrade` sends requests to github.com through `curl`. It sends no data about your sessions.
+- `~/.cwatch/schedules.json` (mode 0600) holds the scheduled jobs: the time, the directory, the full prompt (at most 64 KiB), the session to resume, the state, and the start error. The prompt can contain sensitive text. It stays on this computer. cwatch deletes started and failed jobs 30 days after their start time.
 - Hook errors go to stderr (the Claude Code debug log) and to `~/.cwatch/hook-errors.log` (at most about 256 KiB, one rotated copy).
 
 ## Hook behaviour
@@ -324,6 +344,7 @@ These values include process start. Most of the time is process start and the in
 | `internal/terminal` | Terminal detection and the iTerm2 adapter. |
 | `internal/transcript` | Bounded transcript tail reader and incremental token usage reader. |
 | `internal/summary` | Summary ranges, transcript collection, and the digest for the model. |
+| `internal/schedule` | Job file for scheduled sessions, with the lock and the claim of due jobs. |
 | `internal/textutil` | Text sanitation and truncation. |
 | `internal/gitinfo` | Branch name from `.git/HEAD`, without `git`. |
 | `internal/setup` | Settings editor that keeps key order. |

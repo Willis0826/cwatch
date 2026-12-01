@@ -6,10 +6,12 @@ package menubar
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"cwatch/internal/app"
+	"cwatch/internal/schedule"
 	"cwatch/internal/state"
 	"cwatch/internal/textutil"
 )
@@ -19,6 +21,9 @@ const RefreshInterval = 2 * time.Second
 
 // MaxRows is the maximum number of session cards in the panel.
 const MaxRows = 15
+
+// MaxScheduled is the maximum number of scheduled jobs in the panel.
+const MaxScheduled = 5
 
 // MaxLabel is the maximum length of a text on a card, in runes.
 const MaxLabel = 90
@@ -52,6 +57,16 @@ type Row struct {
 	Tooltip  string      `json:"tooltip"`
 }
 
+// ScheduledRow is one pending scheduled job in the panel. It has no prompt
+// text, because other people can see the screen.
+type ScheduledRow struct {
+	ID      string `json:"id"`
+	Project string `json:"project"`
+	When    string `json:"when"` // for example "Thu 09:07"
+	In      string `json:"in"`   // for example "in 2h"
+	Tooltip string `json:"tooltip"`
+}
+
 // View is the content of the menu bar item and its panel.
 type View struct {
 	Title  string  `json:"title"` // the counts as a sentence, for VoiceOver and the tooltip
@@ -60,6 +75,8 @@ type View struct {
 	Notice string  `json:"notice,omitempty"` // a status or an error at the top of the panel
 	Rows   []Row   `json:"rows"`
 	More   int     `json:"more"` // live sessions that do not fit in the panel
+
+	Scheduled []ScheduledRow `json:"scheduled"`
 }
 
 // countOrder is the order of the counts. The states that need attention
@@ -69,7 +86,7 @@ var countOrder = []state.State{state.NeedsPermission, state.Error, state.Working
 // Build makes the view of a snapshot. The cards have no message excerpts,
 // because other people can see the screen.
 func Build(snap app.Snapshot, now time.Time) View {
-	v := View{Mood: MoodSleep, Rows: []Row{}, Counts: []Count{}}
+	v := View{Mood: MoodSleep, Rows: []Row{}, Counts: []Count{}, Scheduled: []ScheduledRow{}}
 	n := map[state.State]int{}
 	for _, in := range snap.Instances {
 		n[in.State]++
@@ -113,6 +130,46 @@ func Build(snap app.Snapshot, now time.Time) View {
 		})
 	}
 	return v
+}
+
+// BuildScheduled makes the rows of the pending jobs, the next job first.
+func BuildScheduled(jobs []schedule.Job, now time.Time) []ScheduledRow {
+	rows := []ScheduledRow{}
+	for _, j := range jobs {
+		if j.State != schedule.Pending {
+			continue
+		}
+		if len(rows) == MaxScheduled {
+			break
+		}
+		at := j.At.In(now.Location())
+		when := at.Format("15:04")
+		if y1, m1, d1 := at.Date(); y1 != now.Year() || m1 != now.Month() || d1 != now.Day() {
+			when = at.Format("Mon 2 Jan 15:04")
+		}
+		rows = append(rows, ScheduledRow{
+			ID:      j.ID,
+			Project: textutil.OneLine(filepath.Base(j.Dir), MaxLabel),
+			When:    when,
+			In:      until(now, j.At),
+			Tooltip: textutil.OneLine(j.Dir+" · job "+j.ID, 300),
+		})
+	}
+	return rows
+}
+
+// until returns the time to t in its largest unit, for example "in 3h".
+func until(now, t time.Time) string {
+	d := t.Sub(now)
+	switch {
+	case d < time.Minute:
+		return "now"
+	case d < time.Hour:
+		return fmt.Sprintf("in %dm", int(d/time.Minute))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("in %dh", int(d/time.Hour))
+	}
+	return fmt.Sprintf("in %dd", int(d/(24*time.Hour)))
 }
 
 // countLabel returns the text of one count, with the same words as the
